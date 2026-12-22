@@ -1,6 +1,6 @@
-# LaTeXdiff online: compare two LaTeX versions, as a web API
+# latexdiff API: compare two LaTeX versions with latexdiff, in Docker
 
-`latexdiff-online` compares two versions of a LaTeX document and returns a `diff.tex` that shows what changed: added text in blue, deleted text in red. Send two `.tex` texts, or two project `.zip` files with `\input` and `\include` files, and get back one file you can compile with pdfLaTeX.
+`latexdiff-api` compares two versions of a LaTeX document and returns a `diff.tex` that shows what changed: added text in blue, deleted text in red. Send two `.tex` texts, or two project `.zip` files with `\input` and `\include` files, and get back one file you can compile with pdfLaTeX.
 
 It's the server behind the free [LaTeXdiff online tool](https://thelatexlab.com/latexdiff-online/) at thelatexlab.com. You run your own copy: it needs Docker and nothing else, and it never contacts us.
 
@@ -19,8 +19,8 @@ No install needed: these free tools on thelatexlab.com run this server.
 ## Run it
 
 ```bash
-docker build -t latexdiff-online .
-docker run --rm --privileged -e ENABLE_MULTIFILE=1 -p 127.0.0.1:8080:8080 latexdiff-online
+docker build -t latexdiff-api .
+docker run --rm --privileged -e ENABLE_MULTIFILE=1 -p 127.0.0.1:8080:8080 latexdiff-api
 ```
 
 `--privileged` is only needed on Docker Desktop and other hosts that block the user namespaces bubblewrap uses. Single-file diffs work without it; multi-file diffs refuse to run if the sandbox can't start.
@@ -94,10 +94,10 @@ The rate limit is kept in memory per instance. On a hosted platform, also cap th
 ## Tests
 
 ```bash
-docker build -t latexdiff-online .
+docker build -t latexdiff-api .
 for t in qa/test_security_limits.py qa/run_security_suite.py qa/test_regressions.py qa/test_multifile.py; do
   docker run --rm --privileged -e ENABLE_MULTIFILE=1 -e PLANTED_TEST_VALUE=planted-value-123 \
-    -v "$PWD":/src:ro -w /src --entrypoint python3 latexdiff-online "$t"
+    -v "$PWD":/src:ro -w /src --entrypoint python3 latexdiff-api "$t"
 done
 ```
 

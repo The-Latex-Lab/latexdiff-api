@@ -4,7 +4,7 @@ output limits, zip handling, CORS and proxy settings, development server).
 
 Runs inside the image, privileged so bwrap can make namespaces:
     docker run --rm --privileged -e PLANTED_TEST_VALUE=planted-value-123 \\
-        -v "$PWD":/src:ro -w /src --entrypoint python3 latexdiff-online \\
+        -v "$PWD":/src:ro -w /src --entrypoint python3 latexdiff-api \\
         qa/test_security_limits.py
 """
 import io

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks against a running API.
 
-    docker build -t latexdiff-online .
-    docker run -d --name ldqa --privileged -e ENABLE_MULTIFILE=1 -p 127.0.0.1:8090:8080 latexdiff-online
+    docker build -t latexdiff-api .
+    docker run -d --name ldqa --privileged -e ENABLE_MULTIFILE=1 -p 127.0.0.1:8090:8080 latexdiff-api
     python3 qa/api_checks.py http://127.0.0.1:8090 [container-name]
 
 With a container name it also reads `docker logs` for the false "Worker exited" lines.
