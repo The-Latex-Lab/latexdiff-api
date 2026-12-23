@@ -1,0 +1,106 @@
+name: Docker image
+
+# Publishes ghcr.io/the-latex-lab/latexdiff-api for each release, and rebuilds the latest
+# release every month so the image gets Debian's security fixes. Nothing is published
+# unless every test passes on both platforms.
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '41 5 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: docker-image
+
+env:
+  IMAGE: ghcr.io/the-latex-lab/latexdiff-api
+
+jobs:
+  version:
+    name: Find the release
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASED: ${{ github.event.release.tag_name }}
+        run: |
+          tag=${RELEASED:-$(gh release view -R "$REPO" --json tagName --jq .tagName)}
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a version: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and test (${{ matrix.arch }})
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.version.outputs.tag }}
+          persist-credentials: false
+      # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Build
+        run: |
+          docker build --pull --no-cache -t "$IMAGE:${TAG#v}-$ARCH" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.version="${TAG#v}" \
+            --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
+            --label org.opencontainers.image.licenses=Apache-2.0 \
+            --label org.opencontainers.image.title=latexdiff-api \
+            --label org.opencontainers.image.description="Compare two versions of a LaTeX document or project with latexdiff, through a web API." .
+      - name: Test
+        run: bash .github/test-image.sh "$IMAGE:${TAG#v}-$ARCH"
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:${TAG#v}-$ARCH"
+
+  publish:
+    name: Publish
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - name: Join both platforms under one name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          v=${TAG#v}
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.description=Compare two versions of a LaTeX document or project with latexdiff, through a web API." \
+            --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
+            -t "$IMAGE:latest" -t "$IMAGE:${v%.*}" -t "$IMAGE:$v" \
+            "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
+          docker buildx imagetools inspect "$IMAGE:$v"

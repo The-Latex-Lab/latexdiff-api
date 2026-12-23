@@ -19,14 +19,27 @@ No install needed: these free tools on thelatexlab.com run this server.
 ## Run it
 
 ```bash
-docker build -t latexdiff-api .
-docker run --rm --privileged -e ENABLE_MULTIFILE=1 -p 127.0.0.1:8080:8080 latexdiff-api
+docker run --rm --privileged -e ENABLE_MULTIFILE=1 -p 127.0.0.1:8080:8080 ghcr.io/the-latex-lab/latexdiff-api
 ```
+
+Docker downloads the image the first time (Intel and ARM, Apple silicon included). It is built from this repository and tested before it is published.
 
 `--privileged` is only needed on Docker Desktop and other hosts that block the user namespaces bubblewrap uses. Single-file diffs work without it; multi-file diffs refuse to run if the sandbox can't start.
 
+Check that it runs:
+
 ```bash
 curl -s http://127.0.0.1:8080/health
+```
+
+The image is rebuilt every month with Debian's security fixes. Run `docker pull ghcr.io/the-latex-lab/latexdiff-api` to get the newest one.
+
+To build it yourself instead:
+
+```bash
+git clone https://github.com/The-Latex-Lab/latexdiff-api.git
+cd latexdiff-api
+docker build -t latexdiff-api .
 ```
 
 ## Use it
@@ -95,10 +108,7 @@ The rate limit is kept in memory per instance. On a hosted platform, also cap th
 
 ```bash
 docker build -t latexdiff-api .
-for t in qa/test_security_limits.py qa/run_security_suite.py qa/test_regressions.py qa/test_multifile.py; do
-  docker run --rm --privileged -e ENABLE_MULTIFILE=1 -e PLANTED_TEST_VALUE=planted-value-123 \
-    -v "$PWD":/src:ro -w /src --entrypoint python3 latexdiff-api "$t"
-done
+bash .github/test-image.sh latexdiff-api
 ```
 
 Against a running server: `python3 qa/api_checks.py http://127.0.0.1:8090` and `bash test.sh http://127.0.0.1:8090`. Give each a freshly started server, as together they pass the 10-a-minute limit.
